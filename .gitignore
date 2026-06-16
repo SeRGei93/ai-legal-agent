@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+venv/
+__pycache__/
+*.pyc
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+*.sql
+*.dump
+storage/
+!rag/migrations/*.sql
+!auth/migrations/*.sql
+
+# Compiled files
+*.exe
+*.dll
+*.so
+*.dylib
+
+# IDE and editor files
+.vscode/
+.idea/
+.DS_Store
+
+# Environment files
+.env*
+
+# Logs
+*.log
+
+# Next.js build output
+.next/
+out/
+
+# Python cache
+*.pyc
+__pycache__/
+
+# Go compiled files
+*.exe
+*.test
+*.out
+
+# OS generated files
+.DS_Store
+Thumbs.db
+.playwright-mcp
+

@@ -1,0 +1,43 @@
+COMPOSE_PROJECT_NAME=legal_agent
+
+DOCKER_BUILDKIT=0
+
+# PostgreSQL — общий контейнер из docker-server (сеть shared-db).
+# БД и выделенного пользователя заводит docker-server: ./add-db.sh legal_agent_v2 legal_agent
+# Хост = имя контейнера общего postgres, порт = внутренний 5432.
+POSTGRES_HOST=postgres
+POSTGRES_PORT=5432
+POSTGRES_USER=legal_agent
+POSTGRES_PASSWORD=change-me-from-add-db
+# База приложения (web + worker)
+WEB_POSTGRES_DB=legal_agent_v2
+
+# Web (Next.js 16 + Mastra)
+WEB_HOST_PORT=3000
+LOG_LEVEL=info
+
+# OpenRouter: только базовый URL. API-ключ в env НЕ хранится —
+# задаётся в админке (/admin/settings) и шифруется в БД.
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+
+# Инфраструктурные секреты (нужны для бутстрапа, в БД храниться не могут):
+# AES-256-GCM ключ шифрования настроек: openssl rand -hex 32
+SETTINGS_ENCRYPTION_KEY=change-me-32-bytes-hex
+# better-auth секрет: openssl rand -hex 32
+BETTER_AUTH_SECRET=change-me-better-auth-secret
+BETTER_AUTH_URL=http://localhost:3000
+
+# Администратор (бутстрап: make seed / make seed-admin создаёт/обновляет его).
+# Регистрация закрыта — остальные аккаунты только по инвайту из админки.
+ADMIN_EMAIL=example@gmail.com
+ADMIN_PASSWORD=89788978
+# Воркер индексации (pg-boss)
+WORKER_CONCURRENCY=2
+
+# --- Опциональные переменные web (имеют дефолты в коде) ---
+# DOCUMENTS_PATH=../storage/documents
+# UPLOADS_PATH=../storage/uploads
+# DB_POOL_MAX=10
+# SEARCH_USE_HYBRID=true
+# EMBEDDING_QUERY_INSTRUCTION=...
+# EMBEDDING_DOCUMENT_INSTRUCTION=...

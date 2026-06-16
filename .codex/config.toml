@@ -1,0 +1,28 @@
+[mcp_servers.chromeDevtools]
+args = [
+    "-y",
+    "chrome-devtools-mcp@latest",
+    "--no-usage-statistics",
+]
+command = "npx"
+
+[mcp_servers.playwright]
+args = [
+    "-y",
+    "@playwright/mcp@latest",
+]
+command = "npx"
+
+[mcp_servers.postgres]
+args = [
+    "-y",
+    "@modelcontextprotocol/server-postgres",
+    "postgresql://postgres:postgres@localhost:5432/legal_agent?sslmode=disable",
+]
+command = "npx"
+
+[shell_environment_policy]
+inherit = "core"
+
+[shell_environment_policy.set]
+CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1"

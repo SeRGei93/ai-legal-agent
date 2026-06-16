@@ -1,0 +1,7 @@
+# Dev-оверлей (подхватывается автоматически при `docker compose up`).
+# Публикует порт web на хост, чтобы открывать localhost без Caddy.
+# На сервере запускайте без него: `docker compose -f docker-compose.yaml up -d`.
+services:
+  web:
+    ports:
+      - "${WEB_HOST_PORT:-3000}:3000"

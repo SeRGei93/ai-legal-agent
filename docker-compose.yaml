@@ -1,0 +1,93 @@
+services:
+  # Full-stack приложение (Next.js 16 + Mastra). БД legal_agent_v2 — в общем
+  # postgres из docker-server (сеть shared-db). Наружу портов не публикует —
+  # его фронтит общий Caddy (сеть edge), маршрут добавляется add-site.sh.
+  web:
+    container_name: legal-agent-web        # = цель reverse_proxy в Caddy: legal-agent-web:3000
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      target: runner
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${WEB_POSTGRES_DB:-legal_agent_v2}?sslmode=disable
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      # Ключ OpenRouter НЕ передаём — берётся только из БД (настройки, шифрование).
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      - SETTINGS_ENCRYPTION_KEY=${SETTINGS_ENCRYPTION_KEY}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:3000}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - DOCUMENTS_PATH=/app/storage/documents
+      - UPLOADS_PATH=/app/storage/uploads
+    volumes:
+      - ./storage/documents:/app/storage/documents
+      - ./storage/uploads:/app/storage/uploads
+    restart: unless-stopped
+    networks:
+      - default
+      - edge
+      - shared-db
+
+  # Воркер индексации (pg-boss): chunk → embed → store. В edge не нужен
+  # (его не проксируют), только default + shared-db к общему postgres.
+  worker:
+    container_name: legal-agent-worker
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      target: worker
+    command: ["npx", "tsx", "src/worker/index.ts"]
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${WEB_POSTGRES_DB:-legal_agent_v2}?sslmode=disable
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      # Ключ OpenRouter НЕ передаём — берётся только из БД (настройки, шифрование).
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      - SETTINGS_ENCRYPTION_KEY=${SETTINGS_ENCRYPTION_KEY}
+      # better-auth секрет нужен воркеру для seed-admin (хэширование пароля)
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:3000}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - DOCUMENTS_PATH=/app/storage/documents
+      - UPLOADS_PATH=/app/storage/uploads
+      - WORKER_CONCURRENCY=${WORKER_CONCURRENCY:-2}
+    volumes:
+      - ./storage/documents:/app/storage/documents
+      - ./storage/uploads:/app/storage/uploads
+    restart: unless-stopped
+    networks:
+      - default
+      - shared-db
+
+  # Скрейпер etalonline.by — вне основного скоупа, ручной запуск (профиль dev).
+  etalon:
+    container_name: legal-agent-etalon
+    build:
+      context: ./etalon
+      dockerfile: Dockerfile
+    volumes:
+      - ./storage/documents:/app/documents
+      - ./storage/etalon:/app/output
+    environment:
+      - ETALON_USER=${ETALON_USER}
+      - ETALON_PASSWORD=${ETALON_PASSWORD}
+      - DOCUMENTS_PATH=/app/documents
+      - OUTPUT_PATH=/app/output
+    restart: unless-stopped
+    networks:
+      - default
+    profiles:
+      - dev
+
+networks:
+  default:
+    name: ai-legal-agent_default
+  # Общие сети docker-server (создаёт его up.sh). edge — публичная маршрутная
+  # сеть Caddy, shared-db — приватная сеть к общему postgres.
+  edge:
+    external: true
+  shared-db:
+    external: true
