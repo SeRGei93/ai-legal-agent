@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Нужен bash (printf -v, read -s, $'...'). Если запустили через `sh deploy.sh`
+# (на Debian sh = dash) — перезапускаемся под bash.
+if [ -z "${BASH_VERSION:-}" ]; then
+  if command -v bash >/dev/null 2>&1; then exec bash "$0" "$@"; fi
+  echo "deploy.sh: нужен bash (запустите: bash ./deploy.sh)" >&2; exit 1
+fi
 set -euo pipefail
 
 # ─────────────────────────────────────────────────────────────────────────────
