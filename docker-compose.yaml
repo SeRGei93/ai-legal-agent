@@ -10,6 +10,8 @@ services:
       target: runner
     environment:
       - NODE_ENV=production
+      # Писабельный HOME для soffice (.doc→.docx) под непривилегированным nextjs
+      - HOME=/tmp
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${WEB_POSTGRES_DB:-legal_agent_v2}?sslmode=disable
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Ключ OpenRouter НЕ передаём — берётся только из БД (настройки, шифрование).

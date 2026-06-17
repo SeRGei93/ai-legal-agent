@@ -154,6 +154,14 @@ if [ "${CREATED_DB:-0}" = 1 ]; then
 fi
 warn ".env содержит секреты — не коммитьте (он в .gitignore)"
 
+# ── каталоги storage (bind-mount) ────────────────────────────────────────────
+# web бежит под непривилегированным nextjs — host-папки должны быть писабельны,
+# иначе загрузка падает с EACCES на mkdir. Создаём заранее с открытыми правами.
+mkdir -p storage/uploads storage/documents storage/etalon
+chmod -R 0777 storage/uploads storage/documents 2>/dev/null \
+  || warn "не смог chmod storage (root-овые папки?) — выполните: sudo chmod -R 0777 storage/uploads storage/documents"
+ok "каталоги storage готовы (uploads/documents писабельны)"
+
 # ── опциональные шаги ────────────────────────────────────────────────────────
 info ""
 info "${BOLD}Дальнейшие шаги${NC}"
