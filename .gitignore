@@ -11,8 +11,8 @@ __pycache__/
 *.sql
 *.dump
 storage/
-!rag/migrations/*.sql
-!auth/migrations/*.sql
+# Drizzle-миграции должны быть в git (иначе drizzle-kit migrate не найдёт .sql)
+!web/drizzle/*.sql
 
 # Compiled files
 *.exe

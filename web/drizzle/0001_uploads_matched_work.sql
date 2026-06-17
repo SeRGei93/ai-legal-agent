@@ -1,0 +1,1 @@
+ALTER TABLE "uploads" ADD COLUMN "matched_work_id" bigint;
