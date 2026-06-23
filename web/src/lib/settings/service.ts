@@ -8,27 +8,37 @@ const log = logger.child({ module: "settings-service" });
 
 class SettingsService {
   private cache = new Map<string, string>();
-  private loaded = false;
+  private loadedAt = 0;
+
+  /**
+   * TTL кэша. По истечении следующее чтение перечитывает БД. Нужно, потому что
+   * в Next.js App Router route handlers и RSC-страницы исполняются в РАЗНЫХ
+   * module-инстансах: запись через PUT обновляет кэш только своего инстанса,
+   * а кэш инстанса страницы без TTL остался бы навсегда со старым снимком
+   * (отсюда «сброс» выбранной модели на дефолт после перезагрузки).
+   */
+  private static readonly TTL_MS = 5_000;
 
   /** Загружает все настройки из БД в кэш. */
   async loadAll(): Promise<void> {
     const rows = await db.select().from(settings);
-    this.cache.clear();
+    const next = new Map<string, string>();
     for (const row of rows) {
       if (row.value === null) continue;
       try {
         const value = row.isEncrypted ? decryptSecret(row.value) : row.value;
-        this.cache.set(row.key, value);
+        next.set(row.key, value);
       } catch (err) {
         log.warn({ key: row.key, err }, "не удалось расшифровать настройку, пропускаем");
       }
     }
-    this.loaded = true;
+    this.cache = next;
+    this.loadedAt = Date.now();
     log.debug({ count: this.cache.size }, "настройки загружены из БД");
   }
 
   private async ensureLoaded(): Promise<void> {
-    if (!this.loaded) {
+    if (Date.now() - this.loadedAt > SettingsService.TTL_MS) {
       await this.loadAll();
     }
   }
@@ -113,7 +123,7 @@ class SettingsService {
 
   /** Сбрасывает кэш (например, после внешнего изменения). */
   invalidate(): void {
-    this.loaded = false;
+    this.loadedAt = 0;
     this.cache.clear();
     log.debug("кэш настроек сброшен");
   }

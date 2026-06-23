@@ -5,6 +5,10 @@ import { SettingsForm } from "./settings-form";
 export const dynamic = "force-dynamic";
 
 export default async function AdminSettingsPage() {
+  // Принудительно перечитываем настройки из БД: кэш этого RSC-инстанса мог
+  // устареть (запись идёт через отдельный route handler), иначе после
+  // сохранения страница показала бы старый снимок.
+  settingsService.invalidate();
   const [initialSettings, allowedModels] = await Promise.all([
     settingsService.getMaskedAll(),
     listEnabledModelIds(),

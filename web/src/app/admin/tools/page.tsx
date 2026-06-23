@@ -6,6 +6,9 @@ import { ToolsClient } from "./tools-client";
 export const dynamic = "force-dynamic";
 
 export default async function AdminToolsPage() {
+  // Перечитываем из БД: кэш RSC-инстанса мог устареть после правок через
+  // route handler (см. settingsService).
+  settingsService.invalidate();
   // Текущие описания инструментов из настроек (с фолбэком на дефолт внутри get).
   const descriptions: Record<string, string> = {};
   for (const tool of TOOLS_META) {
