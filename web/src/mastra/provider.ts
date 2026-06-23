@@ -46,6 +46,14 @@ export async function resolveClassificationModel(): Promise<LanguageModel> {
   return provider.chat(model);
 }
 
+/** LanguageModel для извлечения метаданных НПА (extraction_model из настроек). */
+export async function resolveExtractionModel(): Promise<LanguageModel> {
+  const provider = await getProvider();
+  const model = await settingsService.get(SettingKey.EXTRACTION_MODEL);
+  logger.debug({ model }, "resolveExtractionModel");
+  return provider.chat(model);
+}
+
 // ---------------------------------------------------------------------------
 // Эмбеддинги (порт rag/internal/service/embedding/client.go)
 // ---------------------------------------------------------------------------

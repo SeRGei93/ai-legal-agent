@@ -1,4 +1,5 @@
 import { sql, relations } from "drizzle-orm";
+import type { ModerationMeta } from "@/lib/uploads/meta-prompt";
 import {
   pgTable,
   bigserial,
@@ -10,6 +11,7 @@ import {
   boolean,
   timestamp,
   date,
+  jsonb,
   vector,
   index,
   uniqueIndex,
@@ -237,6 +239,9 @@ export const uploads = pgTable(
     docNumber: varchar("doc_number", { length: 200 }),
     // закон-кандидат (по docNumber): подсказка админу «это новая редакция X»
     matchedWorkId: bigint("matched_work_id", { mode: "number" }),
+    // предзаполнение формы одобрения: метаданные, извлечённые LLM из шапки
+    // (см. extractModerationMeta). null — если извлечение не выполнялось.
+    suggestedMeta: jsonb("suggested_meta").$type<ModerationMeta>(),
     status: varchar("status", { length: 50 }).notNull().default("pending"),
     rejectReason: text("reject_reason"),
     error: text("error"),

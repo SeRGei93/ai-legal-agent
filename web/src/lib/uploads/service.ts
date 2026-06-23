@@ -5,7 +5,8 @@ import { eq, desc, and, notInArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { uploads, documents, type Upload } from "@/lib/db/schema";
 import { childLogger } from "@/lib/logger";
-import { convertDocToDocx, extractDocMeta, parseDocxToMarkdown } from "./parse";
+import { convertDocToDocx, parseDocxToMarkdown } from "./parse";
+import { extractModerationMeta } from "./extract-meta";
 
 const log = childLogger({ module: "uploads/service" });
 
@@ -142,14 +143,20 @@ export async function createUpload({
     throw err;
   }
 
-  const meta = extractDocMeta(file.name, markdown);
+  // LLM-извлечение метаданных из шапки для предзаполнения формы одобрения.
+  // Никогда не бросает: при сбое LLM возвращает детерминированный результат.
+  const suggested = await extractModerationMeta({
+    folder: file.name,
+    regnum: "",
+    markdown,
+  });
 
   // Детект существующего Закона по официальному номеру — НЕ дубль, а подсказка
   // админу: загрузка может быть новой редакцией этого закона.
-  const matchedWork = await findWorkByDocNumber(meta.docNumber);
+  const matchedWork = await findWorkByDocNumber(suggested.docNumber);
   if (matchedWork) {
     log.debug(
-      { docNumber: meta.docNumber, matchedWorkId: matchedWork.id },
+      { docNumber: suggested.docNumber, matchedWorkId: matchedWork.id },
       "upload: найден закон-кандидат по docNumber",
     );
   }
@@ -163,11 +170,12 @@ export async function createUpload({
       storedPath: storedFilePath,
       mimeType: file.type || null,
       sizeBytes: file.size,
-      title: meta.title,
+      title: suggested.name,
       markdown,
       contentHash,
-      docNumber: meta.docNumber,
+      docNumber: suggested.docNumber,
       matchedWorkId: matchedWork?.id ?? null,
+      suggestedMeta: suggested,
       status: "pending",
     })
     .returning();
@@ -180,7 +188,7 @@ export async function createUpload({
     {
       uploadId: record.id,
       userId,
-      title: meta.title,
+      title: suggested.name,
       matchedWorkId: matchedWork?.id ?? null,
     },
     "upload created",

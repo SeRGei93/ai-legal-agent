@@ -47,6 +47,7 @@ export function SettingsForm({ initialSettings, allowedModels }: Props) {
       const payload: Record<string, string> = {
         chat_model: settings.chat_model ?? "",
         classification_model: settings.classification_model ?? "",
+        extraction_model: settings.extraction_model ?? "",
         chunk_size: settings.chunk_size ?? "",
         system_prompt: settings.system_prompt ?? "",
         classify_document_prompt: settings.classify_document_prompt ?? "",
@@ -192,6 +193,32 @@ export function SettingsForm({ initialSettings, allowedModels }: Props) {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="extraction_model">Модель извлечения метаданных</Label>
+                <Select
+                  value={settings.extraction_model ?? ""}
+                  onValueChange={(v) => handleChange("extraction_model", v)}
+                >
+                  <SelectTrigger id="extraction_model" className="w-full">
+                    <SelectValue placeholder="Выберите модель" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {modelOptions(
+                      allowedModels,
+                      settings.extraction_model ?? "",
+                    ).map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-gray-500">
+                  Используется при разборе шапки загруженного документа (поля
+                  модерации: название, номер, даты, изменяющий акт).
+                </p>
               </div>
 
               <div className="space-y-2">

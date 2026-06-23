@@ -37,6 +37,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 type UploadRow = Upload;
+type SuggestedMeta = NonNullable<UploadRow["suggestedMeta"]>;
 
 type WorkOption = {
   id: number;
@@ -123,6 +124,7 @@ export function ModerationClient({
   const [uploads, setUploads] = useState<UploadRow[]>(initialUploads);
   const [activeTab, setActiveTab] = useState("pending");
   const [loading, setLoading] = useState<number | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
 
   // Диалог предпросмотра
   const [previewUpload, setPreviewUpload] = useState<UploadRow | null>(null);
@@ -135,22 +137,107 @@ export function ModerationClient({
   const [rejectTarget, setRejectTarget] = useState<UploadRow | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
-  /** Открыть диалог одобрения с префиллом из загрузки. */
-  function openApprove(upload: UploadRow) {
-    setApproveTarget(upload);
-    setForm({
+  /** Форма одобрения, предзаполненная метаданными LLM (suggestedMeta). */
+  function formFromUpload(upload: UploadRow): ApproveForm {
+    const s = upload.suggestedMeta;
+    return {
       kind: upload.matchedWorkId ? "new_version" : "new_work",
       regnum: suggestRegnum(upload.originalFilename),
-      name: upload.title ?? "",
-      adoptionDate: "",
-      docNumber: upload.docNumber ?? "",
+      name: s?.name ?? upload.title ?? "",
+      adoptionDate: s?.adoptionDate ?? "",
+      docNumber: s?.docNumber ?? upload.docNumber ?? "",
       workId: upload.matchedWorkId ? String(upload.matchedWorkId) : "",
-      versionLabel: "",
-      status: "current",
-      inForceFrom: "",
-      inForceTo: "",
-      amendingAct: "",
-    });
+      versionLabel: s?.versionLabel ?? "",
+      status: s?.status ?? "current",
+      inForceFrom: s?.inForceFrom ?? "",
+      inForceTo: s?.inForceTo ?? "",
+      amendingAct: s?.amendingAct ?? "",
+    };
+  }
+
+  /** Открыть модалку «Изменить и одобрить» с префиллом. */
+  function openApprove(upload: UploadRow) {
+    setApproveTarget(upload);
+    setForm(formFromUpload(upload));
+  }
+
+  /** Проверка обязательных полей. Возвращает текст ошибки или null. */
+  function validateForm(f: ApproveForm): string | null {
+    if (f.kind === "new_version" && !f.workId)
+      return "Выберите закон, к которому относится редакция";
+    if (f.kind === "new_work" && !f.name.trim())
+      return "Не удалось определить название — заполните вручную";
+    if (f.status === "current" && !f.inForceFrom)
+      return "Для действующей редакции укажите дату вступления в силу";
+    return null;
+  }
+
+  /** Тело решения одобрения из формы. */
+  function buildApproveBody(f: ApproveForm) {
+    const base = {
+      versionLabel: f.versionLabel.trim(),
+      status: f.status,
+      inForceFrom: f.inForceFrom || null,
+      inForceTo: f.inForceTo || null,
+      amendingAct: f.amendingAct.trim() || null,
+    };
+    return f.kind === "new_work"
+      ? {
+          kind: "new_work" as const,
+          regnum: f.regnum.trim(),
+          name: f.name.trim(),
+          adoptionDate: f.adoptionDate || null,
+          docNumber: f.docNumber.trim() || null,
+          ...base,
+        }
+      : { kind: "new_version" as const, workId: Number(f.workId), ...base };
+  }
+
+  /** Отправка решения одобрения. Возвращает true при успехе. */
+  async function submitApprove(
+    uploadId: number,
+    body: ReturnType<typeof buildApproveBody>,
+    displayTitle: string,
+  ): Promise<boolean> {
+    setLoading(uploadId);
+    try {
+      const res = await fetch(`/api/admin/uploads/${uploadId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        toast.success(`«${displayTitle}» поставлен в очередь индексации`);
+        await refreshUploads();
+        router.refresh();
+        return true;
+      }
+      const data: { error?: string } = await res.json();
+      toast.error(data.error ?? "Ошибка одобрения");
+      return false;
+    } catch {
+      toast.error("Ошибка сети");
+      return false;
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  /** Одобрить одним кликом по предзаполненным метаданным (без модалки). */
+  async function quickApprove(upload: UploadRow) {
+    const f = formFromUpload(upload);
+    const err = validateForm(f);
+    if (err) {
+      // данных не хватает — открываем модалку для ручной правки
+      openApprove(upload);
+      toast.warning(err);
+      return;
+    }
+    await submitApprove(
+      upload.id,
+      buildApproveBody(f),
+      upload.title ?? upload.originalFilename,
+    );
   }
 
   function patchForm(patch: Partial<ApproveForm>) {
@@ -174,65 +261,60 @@ export function ModerationClient({
     }
   }
 
-  async function handleApproveSubmit() {
-    if (!approveTarget || !form) return;
-
-    // Сборка тела решения для API
-    const base = {
-      versionLabel: form.versionLabel.trim(),
-      status: form.status,
-      inForceFrom: form.inForceFrom || null,
-      inForceTo: form.inForceTo || null,
-      amendingAct: form.amendingAct.trim() || null,
-    };
-    const body =
-      form.kind === "new_work"
-        ? {
-            kind: "new_work" as const,
-            regnum: form.regnum.trim(),
-            name: form.name.trim(),
-            adoptionDate: form.adoptionDate || null,
-            docNumber: form.docNumber.trim() || null,
-            ...base,
-          }
-        : {
-            kind: "new_version" as const,
-            workId: Number(form.workId),
-            ...base,
-          };
-
-    if (form.kind === "new_version" && !form.workId) {
-      toast.error("Выберите закон, к которому относится редакция");
-      return;
-    }
-    if (form.status === "current" && !form.inForceFrom) {
-      toast.error("Для действующей редакции укажите дату вступления в силу");
-      return;
-    }
-
-    setLoading(approveTarget.id);
+  /** Ручной вызов LLM: заполнить поля формы из текста документа. */
+  async function suggestMeta() {
+    if (!approveTarget) return;
+    setSuggesting(true);
     try {
-      const res = await fetch(`/api/admin/uploads/${approveTarget.id}/approve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (res.ok) {
-        toast.success(
-          `«${approveTarget.title ?? approveTarget.originalFilename}» поставлен в очередь индексации`,
-        );
-        setApproveTarget(null);
-        setForm(null);
-        await refreshUploads();
-        router.refresh();
-      } else {
-        const data: { error?: string } = await res.json();
-        toast.error(data.error ?? "Ошибка одобрения");
+      const res = await fetch(
+        `/api/admin/uploads/${approveTarget.id}/suggest-meta`,
+        { method: "POST" },
+      );
+      const data: { meta?: SuggestedMeta; error?: string } = await res.json();
+      if (!res.ok || !data.meta) {
+        toast.error(data.error ?? "Не удалось извлечь метаданные");
+        return;
       }
+      const m = data.meta;
+      patchForm({
+        name: m.name ?? "",
+        docNumber: m.docNumber ?? "",
+        adoptionDate: m.adoptionDate ?? "",
+        status: m.status ?? "current",
+        inForceFrom: m.inForceFrom ?? "",
+        inForceTo: m.inForceTo ?? "",
+        amendingAct: m.amendingAct ?? "",
+        versionLabel: m.versionLabel ?? "",
+      });
+      // обновляем строку, чтобы one-click «Одобрить» использовал свежие данные
+      setUploads((prev) =>
+        prev.map((u) =>
+          u.id === approveTarget.id ? { ...u, suggestedMeta: m } : u,
+        ),
+      );
+      toast.success("Поля заполнены из документа");
     } catch {
       toast.error("Ошибка сети");
     } finally {
-      setLoading(null);
+      setSuggesting(false);
+    }
+  }
+
+  async function handleApproveSubmit() {
+    if (!approveTarget || !form) return;
+    const err = validateForm(form);
+    if (err) {
+      toast.error(err);
+      return;
+    }
+    const ok = await submitApprove(
+      approveTarget.id,
+      buildApproveBody(form),
+      approveTarget.title ?? approveTarget.originalFilename,
+    );
+    if (ok) {
+      setApproveTarget(null);
+      setForm(null);
     }
   }
 
@@ -345,12 +427,20 @@ export function ModerationClient({
                               <>
                                 <Button
                                   size="sm"
-                                  onClick={() => openApprove(upload)}
+                                  onClick={() => quickApprove(upload)}
                                   disabled={loading === upload.id}
                                 >
                                   {loading === upload.id
                                     ? "..."
                                     : "Одобрить"}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openApprove(upload)}
+                                  disabled={loading === upload.id}
+                                >
+                                  Изменить
                                 </Button>
                                 {upload.matchedWorkId && (
                                   <Badge variant="outline" title="Похоже на существующий закон">
@@ -495,6 +585,18 @@ export function ModerationClient({
                   Новая редакция закона
                 </Button>
               </div>
+
+              {/* Ручное LLM-извлечение из текста документа */}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="w-full"
+                onClick={suggestMeta}
+                disabled={suggesting}
+              >
+                {suggesting ? "Извлекаю из документа…" : "✨ Заполнить из документа (ИИ)"}
+              </Button>
 
               {form.kind === "new_work" ? (
                 <div className="grid grid-cols-2 gap-3">

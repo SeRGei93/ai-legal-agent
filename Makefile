@@ -5,7 +5,7 @@ ifneq (,$(wildcard ./.env))
     export
 endif
 
-.PHONY: help up up-prod down build rebuild logs ps migrate seed seed-admin ingest-sample ingest db-backup db-restore etalon
+.PHONY: help up up-prod down build rebuild logs ps migrate seed seed-admin ingest-sample ingest extract-meta db-backup db-restore etalon
 
 GREEN := \033[0;32m
 YELLOW := \033[1;33m
@@ -57,6 +57,9 @@ ingest-sample: ## Сухой прогон bulk-инжеста (сэмпл + оц
 ingest: ## РЕАЛЬНАЯ индексация корпуса (ДОРОГО). CONCURRENCY=4 LIMIT= OFFSET=
 	@echo "$(RED)ВНИМАНИЕ: реальная индексация ~91k документов — время и стоимость эмбеддингов!$(NC)"
 	docker compose run --rm worker npx tsx src/cli/ingest-corpus.ts --full --concurrency $(or $(CONCURRENCY),4) $(if $(LIMIT),--limit $(LIMIT),) $(if $(OFFSET),--offset $(OFFSET),)
+
+extract-meta: ## Бэкфилл moderation.json по корпусу (LLM). CONCURRENCY=4 LIMIT= OFFSET= FORCE=1
+	docker compose run --rm worker npx tsx src/cli/extract-meta-corpus.ts --concurrency $(or $(CONCURRENCY),4) $(if $(LIMIT),--limit $(LIMIT),) $(if $(OFFSET),--offset $(OFFSET),) $(if $(FORCE),--force,)
 
 db-backup: ## Бекап БД legal_agent_v2 (общий postgres из docker-server)
 	@mkdir -p backups

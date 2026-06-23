@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "ingest": "tsx src/cli/ingest-corpus.ts",
+    "extract-meta": "tsx src/cli/extract-meta-corpus.ts",
     "seed": "tsx src/lib/db/seed.ts",
     "seed:defaults": "tsx src/lib/settings/seed-defaults.ts",
     "seed:admin": "tsx src/lib/auth/seed-admin.ts",
